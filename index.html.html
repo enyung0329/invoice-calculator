@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣三聯式統一發票稅額計算與中文大寫轉換器</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    colors: {
+                        navy: {
+                            800: '#1e3a5f',
+                            900: '#0f2544',
+                            950: '#09172b',
+                        },
+                        invoice: {
+                            paper: '#fdfbf7',
+                            border: '#2b547e',
+                            accent: '#b91c1c',
+                            highlight: '#fef3c7'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 自訂捲軸與輸入框微調 */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        .invoice-grid-border {
+            border-color: #2b547e;
+        }
+        /* 模擬發票紙張質感 */
+        .paper-texture {
+            background-color: #fdfbf7;
+            background-image: radial-gradient(#e5e0d8 0.5px, transparent 0.5px);
+            background-size: 12px 12px;
+        }
+        /* 吐司訊息動畫 */
+        @keyframes slideUpFade {
+            0% { opacity: 0; transform: translate(-50%, 16px); }
+            15% { opacity: 1; transform: translate(-50%, 0); }
+            85% { opacity: 1; transform: translate(-50%, 0); }
+            100% { opacity: 0; transform: translate(-50%, -8px); }
+        }
+        .toast-animate {
+            animation: slideUpFade 2.4s ease-in-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-navy-900 text-white shadow-md border-b border-navy-800">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-500 text-navy-950 flex items-center justify-center font-black text-xl shadow-inner shrink-0">
+                    稅
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-wide">三聯式統一發票稅額計算與大寫轉換器</h1>
+                    <p class="text-xs text-slate-300">依據台灣《加值型及非加值型營業稅法》5% 稅率實務計算標準</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 text-xs text-slate-300 bg-navy-800/80 px-3 py-1.5 rounded-lg self-start sm:self-auto">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>支援上限：9 億 9,999 萬 9,999 元</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="flex-grow max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        <!-- 區塊 1：輸入與稅額計算卡片 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <!-- 模式切換 Tab -->
+            <div class="grid grid-cols-2 bg-slate-50 border-b border-slate-200 p-1.5 gap-1.5">
+                <button id="btnModeReverse" type="button" onclick="setMode('reverse')"
+                    class="py-3 px-4 rounded-xl font-bold text-sm sm:text-base transition-all flex items-center justify-center gap-2 bg-navy-900 text-white shadow-sm">
+                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                    </svg>
+                    <span>含稅總計 ➔ 回推未稅</span>
+                </button>
+                <button id="btnModeForward" type="button" onclick="setMode('forward')"
+                    class="py-3 px-4 rounded-xl font-bold text-sm sm:text-base transition-all flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-200/70">
+                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                    </svg>
+                    <span>未稅銷售額 ➔ 正算含稅</span>
+                </button>
+            </div>
+
+            <div class="p-5 sm:p-6 space-y-6">
+                <!-- 金額輸入控制列 -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+                    <div class="lg:col-span-7 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label id="inputLabel" for="amountInput" class="text-sm font-bold text-navy-900 flex items-center gap-1.5">
+                                <span class="px-2 py-0.5 text-xs rounded bg-amber-100 text-amber-800">最常用</span>
+                                請輸入「含稅總計」金額（新台幣元）
+                            </label>
+                            <span id="inputLimitHint" class="text-xs text-slate-400">整數金額</span>
+                        </div>
+                        <div class="relative flex items-center">
+                            <span class="absolute left-4 text-slate-400 font-mono font-bold text-lg select-none">NT$</span>
+                            <input id="amountInput" type="text" inputmode="numeric" placeholder="例如：10,000 或 31,500"
+                                value="31,500"
+                                class="w-full pl-14 pr-20 py-3.5 text-2xl sm:text-3xl font-mono font-bold text-navy-950 bg-slate-50 border-2 border-slate-300 rounded-xl focus:outline-none focus:border-navy-800 focus:bg-white transition-colors" />
+                            <button type="button" onclick="clearInput()"
+                                class="absolute right-3 px-3 py-1.5 text-xs font-bold text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                                清除
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 快速範例按鈕 -->
+                    <div class="lg:col-span-5 space-y-2">
+                        <span class="block text-xs font-semibold text-slate-500">常用測試金額範例（點擊帶入）：</span>
+                        <div class="grid grid-cols-4 gap-2">
+                            <button type="button" onclick="setQuickAmount(10000)"
+                                class="py-2.5 px-2 text-xs sm:text-sm font-mono font-bold rounded-xl border border-slate-200 bg-slate-50 hover:bg-navy-900 hover:text-white hover:border-navy-900 transition-colors">
+                                10,000
+                            </button>
+                            <button type="button" onclick="setQuickAmount(31500)"
+                                class="py-2.5 px-2 text-xs sm:text-sm font-mono font-bold rounded-xl border border-slate-200 bg-slate-50 hover:bg-navy-900 hover:text-white hover:border-navy-900 transition-colors">
+                                31,500
+                            </button>
+                            <button type="button" onclick="setQuickAmount(50000)"
+                                class="py-2.5 px-2 text-xs sm:text-sm font-mono font-bold rounded-xl border border-slate-200 bg-slate-50 hover:bg-navy-900 hover:text-white hover:border-navy-900 transition-colors">
+                                50,000
+                            </button>
+                            <button type="button" onclick="setQuickAmount(105000)"
+                                class="py-2.5 px-2 text-xs sm:text-sm font-mono font-bold rounded-xl border border-slate-200 bg-slate-50 hover:bg-navy-900 hover:text-white hover:border-navy-900 transition-colors">
+                                105,000
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 計算結果三欄卡片 -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- 銷售額合計（未稅） -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between relative group">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-xs font-bold text-slate-500">銷售額合計（未稅）</span>
+                            <button type="button" onclick="copyNumber('sales')"
+                                class="text-xs text-navy-800 hover:underline font-medium flex items-center gap-1">
+                                複製數字
+                            </button>
+                        </div>
+                        <div class="flex items-baseline justify-between mt-1">
+                            <span class="text-xs text-slate-400 font-mono">NT$</span>
+                            <span id="displaySales" class="text-2xl sm:text-3xl font-mono font-bold text-slate-900">30,000</span>
+                        </div>
+                        <p id="formulaSales" class="text-[11px] text-slate-400 mt-2">公式：Round(31,500 ÷ 1.05)</p>
+                    </div>
+
+                    <!-- 營業稅額（5%） -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between relative group">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-xs font-bold text-slate-500">營業稅額（5%）</span>
+                            <button type="button" onclick="copyNumber('tax')"
+                                class="text-xs text-navy-800 hover:underline font-medium flex items-center gap-1">
+                                複製數字
+                            </button>
+                        </div>
+                        <div class="flex items-baseline justify-between mt-1">
+                            <span class="text-xs text-slate-400 font-mono">NT$</span>
+                            <span id="displayTax" class="text-2xl sm:text-3xl font-mono font-bold text-blue-700">1,500</span>
+                        </div>
+                        <p id="formulaTax" class="text-[11px] text-slate-400 mt-2">公式：31,500 - 30,000</p>
+                    </div>
+
+                    <!-- 總計（含稅） -->
+                    <div class="bg-navy-900 text-white rounded-xl p-4 flex flex-col justify-between shadow-sm relative">
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-xs font-bold text-amber-300">總計（含稅金額）</span>
+                            <button type="button" onclick="copyNumber('total')"
+                                class="text-xs text-amber-200 hover:text-white hover:underline font-medium flex items-center gap-1">
+                                複製數字
+                            </button>
+                        </div>
+                        <div class="flex items-baseline justify-between mt-1">
+                            <span class="text-xs text-slate-300 font-mono">NT$</span>
+                            <span id="displayTotal" class="text-2xl sm:text-3xl font-mono font-bold text-white">31,500</span>
+                        </div>
+                        <p id="formulaTotal" class="text-[11px] text-slate-300 mt-2">驗算：30,000 + 1,500 = 31,500</p>
+                    </div>
+                </div>
+
+                <!-- 實務尾差驗算提示框 -->
+                <div id="roundingNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs sm:text-sm text-amber-900 flex items-start gap-2.5">
+                    <svg class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <div id="roundingNoticeText" class="leading-relaxed"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 區塊 2：三聯式發票中文大寫視覺化對照格 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-navy-900 flex items-center gap-2">
+                        <span class="w-1.5 h-5 bg-amber-500 rounded-full inline-block"></span>
+                        總計新臺幣（中文大寫）逐格填寫對照
+                    </h2>
+                    <p class="text-xs text-slate-500 mt-0.5">手開發票請依下方格子逐一填入國字大寫，高位空白處補「零」，嚴禁塗改。</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="copyChinese('continuous')"
+                        class="px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                        </svg>
+                        複製連續大寫
+                    </button>
+                    <button type="button" onclick="copyChinese('grid')"
+                        class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition-colors flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                        </svg>
+                        複製逐格填寫版
+                    </button>
+                </div>
+            </div>
+
+            <!-- 9 位數發票大寫格子視覺化 -->
+            <div class="overflow-x-auto pb-1">
+                <div class="min-w-[600px] border-2 border-navy-800 rounded-xl overflow-hidden bg-amber-50/40">
+                    <div class="grid grid-cols-10 text-center">
+                        <!-- 9 個位數格子 + 1 個「整」字格 -->
+                        <div id="chineseGridContainer" class="col-span-9 grid grid-cols-9 divide-x divide-navy-800/30">
+                            <!-- 由 JS 動態渲染 -->
+                        </div>
+                        <div class="col-span-1 border-l-2 border-navy-800 bg-navy-900 text-white flex flex-col items-center justify-center py-3">
+                            <span class="text-xl sm:text-2xl font-black">整</span>
+                            <span class="text-[10px] text-amber-300 mt-0.5">結尾</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 純文字連續大寫顯示列 -->
+            <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-slate-500 shrink-0">一般連續大寫：</span>
+                    <span id="continuousChineseText" class="text-base sm:text-lg font-bold text-rose-700 tracking-wider">參萬壹仟伍佰元整</span>
+                </div>
+                <span class="text-[11px] text-slate-400">適用電子發票備註或合約金額大寫</span>
+            </div>
+        </section>
+
+        <!-- 區塊 3：模擬三聯式統一發票金額欄預覽 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base sm:text-lg font-bold text-navy-900 flex items-center gap-2">
+                    <span class="w-1.5 h-5 bg-navy-800 rounded-full inline-block"></span>
+                    三聯式統一發票票面填寫模擬預覽
+                </h2>
+                <span class="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-md">第二聯：扣抵聯 ／ 第三聯：收執聯</span>
+            </div>
+
+            <!-- 模擬實體發票紙張區塊 -->
+            <div class="overflow-x-auto">
+                <div class="min-w-[640px] paper-texture border-2 invoice-grid-border rounded-lg p-5 shadow-inner text-slate-900">
+                    <!-- 發票表頭 -->
+                    <div class="flex justify-between items-start border-b-2 invoice-grid-border pb-3 mb-3">
+                        <div class="text-xs space-y-1">
+                            <p class="font-mono font-bold text-rose-700">字軌號碼：AB-12345678</p>
+                            <p>買受人：<span class="border-b border-slate-400 px-2 text-slate-600">○○股份有限公司</span></p>
+                            <p>統一編號：<span class="font-mono tracking-widest border border-slate-400 px-1.5 py-0.5 bg-white text-slate-600">12345678</span></p>
+                        </div>
+                        <div class="text-center">
+                            <h3 class="text-xl font-black tracking-[0.2em] text-navy-900">三聯式統一發票</h3>
+                            <p class="text-xs text-slate-600 mt-1">中華民國 115 年 12 月 02 日</p>
+                        </div>
+                        <div class="text-right text-xs text-slate-500 space-y-1">
+                            <p class="font-bold text-navy-900">（模擬填寫參考聯）</p>
+                            <p>單價／金額均為未稅</p>
+                        </div>
+                    </div>
+
+                    <!-- 發票明細與合計表格 -->
+                    <table class="w-full border-collapse border-2 invoice-grid-border text-sm">
+                        <thead>
+                            <tr class="bg-blue-900/5 border-b-2 invoice-grid-border text-navy-950">
+                                <th class="border-r invoice-grid-border py-2 px-3 text-center w-5/12">品 名</th>
+                                <th class="border-r invoice-grid-border py-2 px-2 text-center w-1/12">數量</th>
+                                <th class="border-r invoice-grid-border py-2 px-3 text-center w-2/12">單價（未稅）</th>
+                                <th class="border-r invoice-grid-border py-2 px-3 text-center w-2/12">金額（未稅）</th>
+                                <th class="py-2 px-3 text-center w-2/12">備 註</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr class="border-b invoice-grid-border">
+                                <td class="border-r invoice-grid-border py-2.5 px-3 font-medium">貨款／服務費一批</td>
+                                <td class="border-r invoice-grid-border py-2.5 px-2 text-center font-mono">1</td>
+                                <td id="previewUnitPrice" class="border-r invoice-grid-border py-2.5 px-3 text-right font-mono">30,000</td>
+                                <td id="previewRowAmount" class="border-r invoice-grid-border py-2.5 px-3 text-right font-mono font-bold">30,000</td>
+                                <td rowspan="4" class="p-2 text-center align-middle bg-white/60">
+                                    <div class="border-2 border-rose-600/70 text-rose-700 rounded p-2 text-[11px] font-bold leading-tight inline-block">
+                                        營業人蓋用<br>統一發票<br>專用章
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr class="border-b invoice-grid-border text-slate-400">
+                                <td class="border-r invoice-grid-border py-1.5 px-3 text-center text-xs tracking-widest">＼ 以下空白 ＼</td>
+                                <td class="border-r invoice-grid-border py-1.5 px-2"></td>
+                                <td class="border-r invoice-grid-border py-1.5 px-3"></td>
+                                <td class="border-r invoice-grid-border py-1.5 px-3"></td>
+                            </tr>
+                            <!-- 銷售額合計 -->
+                            <tr class="border-b invoice-grid-border bg-amber-50/50">
+                                <td colspan="3" class="border-r invoice-grid-border py-2 px-4 text-center font-bold tracking-widest text-navy-950">
+                                    銷 售 額 合 計
+                                </td>
+                                <td id="previewSalesTotal" class="border-r invoice-grid-border py-2 px-3 text-right font-mono font-bold text-base text-slate-900">
+                                    30,000
+                                </td>
+                            </tr>
+                            <!-- 營業稅 -->
+                            <tr class="border-b invoice-grid-border bg-amber-50/50">
+                                <td class="border-r invoice-grid-border py-2 px-4 text-center font-bold tracking-widest text-navy-950">
+                                    營 業 稅
+                                </td>
+                                <td colspan="2" class="border-r invoice-grid-border py-2 px-3 text-xs text-center">
+                                    <span class="font-bold text-navy-900 mr-1">課稅別：</span>
+                                    <span class="font-bold text-rose-700">☑應稅</span>
+                                    <span class="text-slate-400 ml-1.5">☐零稅率 ☐免稅</span>
+                                </td>
+                                <td id="previewTaxAmount" class="border-r invoice-grid-border py-2 px-3 text-right font-mono font-bold text-base text-blue-700">
+                                    1,500
+                                </td>
+                            </tr>
+                            <!-- 總計 -->
+                            <tr class="border-b-2 invoice-grid-border bg-amber-100/60">
+                                <td colspan="3" class="border-r invoice-grid-border py-2.5 px-4 text-center font-black tracking-[0.5em] text-navy-950">
+                                    總 計
+                                </td>
+                                <td id="previewGrandTotal" class="border-r invoice-grid-border py-2.5 px-3 text-right font-mono font-black text-lg text-rose-700">
+                                    31,500
+                                </td>
+                                <td class="py-2 px-2 text-center text-[11px] text-slate-500">
+                                    實際收款金額
+                                </td>
+                            </tr>
+                            <!-- 總計新臺幣中文大寫 -->
+                            <tr class="bg-white">
+                                <td class="border-r invoice-grid-border py-3 px-3 text-center font-bold text-xs leading-snug text-navy-950">
+                                    總計新臺幣<br>（中文大寫）
+                                </td>
+                                <td colspan="4" class="py-3 px-4">
+                                    <div id="previewChineseRow" class="flex flex-wrap items-center justify-between gap-1 text-base sm:text-lg font-bold text-rose-800 tracking-wide">
+                                        <!-- 由 JS 動態填入發票大寫格式 -->
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 區塊 4：國字大寫速查對照表（防寫錯小抄） -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">國字大寫標準筆畫對照表（手開發票防錯檢核）</h3>
+            <div class="grid grid-cols-5 sm:grid-cols-10 gap-2 text-center">
+                <div class="bg-slate-50 rounded-lg py-2 border border-slate-200"><span class="block text-xs text-slate-400 font-mono">0</span><span class="text-lg font-bold text-slate-800">零</span></div>
+                <div class="bg-slate-50 rounded-lg py-2 border border-slate-200"><span class="block text-xs text-slate-400 font-mono">1</span><span class="text-lg font-bold text-slate-800">壹</span></div>
+                <div class="bg-slate-50 rounded-lg py-2 border border-slate-200"><span class="block text-xs text-slate-400 font-mono">2</span><span class="text-lg font-bold text-slate-800">貳</span></div>
+                <div class="bg-slate-50 rounded-lg py-2 border border-slate-200"><span class="block text-xs text-slate-400 font-mono">3</span><span class="text-lg font-bold text-slate-800">參</span></div>
+                <div class="bg-slate-50 rounded-lg py-2 border border-slate-200"><span class="block text-xs text-slate-400 font-mono">4</span><span class="text-lg font-bold text-slate-800">肆</span></div>
+                <div class="bg-slate-50 rounded-lg py-2 border border-slate-200"><span class="block text-xs text-slate-400 font-mono">5</span><span class="text-lg font-bold text-slate-800">伍</span></div>
+                <div class="bg-slate-50 rounded-lg py-2 border border-slate-200"><span class="block text-xs text-slate-400 font-mono">6</span><span class="text-lg font-bold text-slate-800">陸</span></div>
+                <div class="bg-slate-50 rounded-lg py-2 border border-slate-200"><span class="block text-xs text-slate-400 font-mono">7</span><span class="text-lg font-bold text-slate-800">柒</span></div>
+                <div class="bg-slate-50 rounded-lg py-2 border border-slate-200"><span class="block text-xs text-slate-400 font-mono">8</span><span class="text-lg font-bold text-slate-800">捌</span></div>
+                <div class="bg-slate-50 rounded-lg py-2 border border-slate-200"><span class="block text-xs text-slate-400 font-mono">9</span><span class="text-lg font-bold text-slate-800">玖</span></div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 頁尾說明 -->
+    <footer class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 text-center text-xs text-slate-400 space-y-1">
+        <p>※ 依台灣營業稅實務，含稅金額回推時以「含稅總計 ÷ 1.05」四捨五入至整數為銷售額，再以「含稅總計 － 銷售額」為營業稅額，確保發票加總與實際收款完全一致。</p>
+        <p>※ 若發現寫錯任何欄位（尤其大寫金額或統一編號），請勿塗改，務必收回扣抵聯與收執聯作廢重開。</p>
+    </footer>
+
+    <!-- 複製成功提示 Toast -->
+    <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 bg-navy-950 text-white px-5 py-2.5 rounded-full shadow-lg text-sm font-medium z-50 flex items-center gap-2">
+        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+        </svg>
+        <span id="toastMessage">已複製到剪貼簿</span>
+    </div>
+
+    <script>
+        // 狀態管理
+        let currentMode = 'reverse'; // 'reverse': 含稅回推未稅, 'forward': 未稅正算含稅
+        let state = {
+            sales: 30000,
+            tax: 1500,
+            total: 31500
+        };
+
+        const MAX_AMOUNT = 999999999; // 最高支援 9 億 9,999 萬 9,999 元
+        const DIGITS_CN = ['零', '壹', '貳', '參', '肆', '伍', '陸', '柒', '捌', '玖'];
+        const UNITS_9 = ['億', '仟', '佰', '拾', '萬', '仟', '佰', '拾', '元'];
+
+        const amountInput = document.getElementById('amountInput');
+
+        // 千分位格式化
+        function formatCurrency(num) {
+            return Number(num || 0).toLocaleString('zh-TW');
+        }
+
+        // 解析輸入字串為純整數
+        function parseRawNumber(str) {
+            const cleaned = String(str).replace(/[^\d]/g, '');
+            if (!cleaned) return 0;
+            let num = parseInt(cleaned, 10);
+            if (isNaN(num)) return 0;
+            if (num > MAX_AMOUNT) {
+                num = MAX_AMOUNT;
+                showToast('單張發票大寫上限為 9 億 9,999 萬 9,999 元');
+            }
+            return num;
+        }
+
+        // 切換計算模式
+        function setMode(mode) {
+            currentMode = mode;
+            const btnReverse = document.getElementById('btnModeReverse');
+            const btnForward = document.getElementById('btnModeForward');
+            const inputLabel = document.getElementById('inputLabel');
+
+            if (mode === 'reverse') {
+                btnReverse.className = 'py-3 px-4 rounded-xl font-bold text-sm sm:text-base transition-all flex items-center justify-center gap-2 bg-navy-900 text-white shadow-sm';
+                btnForward.className = 'py-3 px-4 rounded-xl font-bold text-sm sm:text-base transition-all flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-200/70';
+                inputLabel.innerHTML = '<span class="px-2 py-0.5 text-xs rounded bg-amber-100 text-amber-800">最常用</span> 請輸入「含稅總計」金額（新台幣元）';
+                // 切換時將目前總計帶入輸入框，方便無縫驗證
+                amountInput.value = state.total > 0 ? formatCurrency(state.total) : '';
+            } else {
+                btnForward.className = 'py-3 px-4 rounded-xl font-bold text-sm sm:text-base transition-all flex items-center justify-center gap-2 bg-navy-900 text-white shadow-sm';
+                btnReverse.className = 'py-3 px-4 rounded-xl font-bold text-sm sm:text-base transition-all flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-200/70';
+                inputLabel.innerHTML = '<span class="px-2 py-0.5 text-xs rounded bg-blue-100 text-blue-800">正算模式</span> 請輸入「未稅銷售額」金額（新台幣元）';
+                // 切換時將目前未稅銷售額帶入輸入框
+                amountInput.value = state.sales > 0 ? formatCurrency(state.sales) : '';
+            }
+            recalculate();
+        }
+
+        // 快速設定金額
+        function setQuickAmount(val) {
+            amountInput.value = formatCurrency(val);
+            recalculate();
+        }
+
+        // 清除輸入
+        function clearInput() {
+            amountInput.value = '';
+            recalculate();
+            amountInput.focus();
+        }
+
+        // 數字轉一般連續中文大寫（例如：31500 -> 參萬壹仟伍佰元整）
+        function numberToContinuousChinese(num) {
+            if (num === 0) return '零元整';
+            const sectionUnits = ['', '萬', '億'];
+            const smallUnits = ['', '拾', '佰', '仟'];
+            let str = '';
+            let sectionIndex = 0;
+            let n = num;
+
+            while (n > 0) {
+                const section = n % 10000;
+                if (section !== 0) {
+                    let sectionStr = '';
+                    let zeroFlag = false;
+                    let temp = section;
+                    for (let i = 0; i < 4; i++) {
+                        const digit = temp % 10;
+                        if (digit === 0) {
+                            if (!zeroFlag && sectionStr !== '') {
+                                zeroFlag = true;
+                                sectionStr = '零' + sectionStr;
+                            }
+                        } else {
+                            zeroFlag = false;
+                            sectionStr = DIGITS_CN[digit] + smallUnits[i] + sectionStr;
+                        }
+                        temp = Math.floor(temp / 10);
+                    }
+                    str = sectionStr + sectionUnits[sectionIndex] + str;
+                } else {
+                    if (str !== '' && !str.startsWith('零')) {
+                        str = '零' + str;
+                    }
+                }
+                n = Math.floor(n / 10000);
+                sectionIndex++;
+            }
+
+            // 清理多餘連續零或單位前的零
+            str = str.replace(/零+/g, '零').replace(/零萬/g, '萬').replace(/零億/g, '億').replace(/億萬/g, '億').replace(/零+$/, '');
+            return str + '元整';
+        }
+
+        // 核心計算與畫面更新
+        function recalculate() {
+            const rawVal = parseRawNumber(amountInput.value);
+
+            let sales = 0;
+            let tax = 0;
+            let total = 0;
+
+            if (currentMode === 'reverse') {
+                // 含稅回推未稅
+                total = rawVal;
+                sales = Math.round(total / 1.05);
+                tax = total - sales;
+
+                document.getElementById('formulaSales').textContent = `公式：Round(${formatCurrency(total)} ÷ 1.05)`;
+                document.getElementById('formulaTax').textContent = `公式：${formatCurrency(total)} - ${formatCurrency(sales)}`;
+                document.getElementById('formulaTotal').textContent = `驗算：${formatCurrency(sales)} + ${formatCurrency(tax)} = ${formatCurrency(total)}`;
+            } else {
+                // 未稅正算含稅
+                sales = rawVal;
+                tax = Math.round(sales * 0.05);
+                total = sales + tax;
+
+                document.getElementById('formulaSales').textContent = `輸入之未稅銷售額`;
+                document.getElementById('formulaTax').textContent = `公式：Round(${formatCurrency(sales)} × 5%)`;
+                document.getElementById('formulaTotal').textContent = `驗算：${formatCurrency(sales)} + ${formatCurrency(tax)} = ${formatCurrency(total)}`;
+            }
+
+            state = { sales, tax, total };
+
+            // 更新三欄數值
+            document.getElementById('displaySales').textContent = formatCurrency(sales);
+            document.getElementById('displayTax').textContent = formatCurrency(tax);
+            document.getElementById('displayTotal').textContent = formatCurrency(total);
+
+            // 檢查四捨五入尾差說明（僅在含稅回推時，比較 sales * 0.05 四捨五入與差額）
+            const noticeBox = document.getElementById('roundingNotice');
+            const noticeText = document.getElementById('roundingNoticeText');
+            if (currentMode === 'reverse' && total > 0) {
+                const directTaxCheck = Math.round(sales * 0.05);
+                const exactDiv = (total / 1.05).toFixed(2);
+                if (directTaxCheck !== tax) {
+                    noticeBox.classList.remove('hidden');
+                    noticeText.innerHTML = `<strong>【1 元四捨五入尾差說明】</strong> ${formatCurrency(total)} ÷ 1.05 = ${exactDiv}，四捨五入為未稅銷售額 <strong>${formatCurrency(sales)}</strong> 元；若直接以未稅 × 5% 會得 ${formatCurrency(directTaxCheck)} 元（加總將變成 ${formatCurrency(sales + directTaxCheck)} 元）。依台灣營業稅實務，稅額應採「含稅總計 － 未稅銷售額 = <strong>${formatCurrency(tax)}</strong> 元」，以確保發票總計與實際收款 <strong>${formatCurrency(total)}</strong> 元完全相符。`;
+                } else {
+                    noticeBox.classList.remove('hidden');
+                    noticeText.innerHTML = `<strong>【稅額驗算無誤】</strong> 未稅銷售額 <strong>${formatCurrency(sales)}</strong> 元 × 5% = <strong>${formatCurrency(tax)}</strong> 元，兩者相加正好等於含稅總計 <strong>${formatCurrency(total)}</strong> 元，無四捨五入尾差。`;
+                }
+            } else {
+                noticeBox.classList.add('hidden');
+            }
+
+            // 更新中文大寫九宮格（補滿 9 位數）
+            renderChineseGrid(total);
+
+            // 更新模擬發票預覽
+            document.getElementById('previewUnitPrice').textContent = formatCurrency(sales);
+            document.getElementById('previewRowAmount').textContent = formatCurrency(sales);
+            document.getElementById('previewSalesTotal').textContent = formatCurrency(sales);
+            document.getElementById('previewTaxAmount').textContent = formatCurrency(tax);
+            document.getElementById('previewGrandTotal').textContent = formatCurrency(total);
+        }
+
+        // 渲染中文大寫 9 格對照與預覽列
+        function renderChineseGrid(totalAmount) {
+            const padded = String(totalAmount).padStart(9, '0');
+            const gridContainer = document.getElementById('chineseGridContainer');
+            const previewRow = document.getElementById('previewChineseRow');
+
+            let gridHTML = '';
+            let previewHTML = '';
+            let firstNonZeroIdx = padded.search(/[1-9]/);
+            if (firstNonZeroIdx === -1) firstNonZeroIdx = 8; // 若為 0，則個位數顯示零
+
+            for (let i = 0; i < 9; i++) {
+                const digitNum = parseInt(padded[i], 10);
+                const cnChar = DIGITS_CN[digitNum];
+                const unitChar = UNITS_9[i];
+                const isLeadingZero = i < firstNonZeroIdx;
+
+                // 對照格子樣式：高位補零用較柔和色調區分，有效位數用醒目深紅/深藍
+                const charStyle = isLeadingZero
+                    ? 'text-slate-400 font-medium'
+                    : 'text-rose-700 font-black';
+                const bgStyle = isLeadingZero
+                    ? 'bg-slate-50/70'
+                    : 'bg-amber-100/60';
+
+                gridHTML += `
+                    <div class="flex flex-col items-center justify-center py-3 px-1 ${bgStyle} transition-colors">
+                        <span class="text-xl sm:text-2xl ${charStyle}">${cnChar}</span>
+                        <span class="text-xs font-bold text-navy-900 mt-1 px-1.5 py-0.5 rounded bg-white/80 border border-slate-200/80">${unitChar}</span>
+                    </div>
+                `;
+
+                previewHTML += `
+                    <span class="inline-flex items-baseline gap-0.5">
+                        <span class="${isLeadingZero ? 'text-slate-400 font-normal' : 'text-rose-700 font-black'}">${cnChar}</span>
+                        <span class="text-xs text-slate-700 font-bold">${unitChar}</span>
+                    </span>
+                `;
+            }
+
+            previewHTML += `<span class="text-navy-950 font-black ml-1">整</span>`;
+
+            gridContainer.innerHTML = gridHTML;
+            previewRow.innerHTML = previewHTML;
+
+            // 更新連續大寫文字
+            document.getElementById('continuousChineseText').textContent = numberToContinuousChinese(totalAmount);
+        }
+
+        // 複製數字功能（相容 iframe 環境）
+        function copyNumber(type) {
+            const val = state[type];
+            copyTextToClipboard(String(val), `已複製數字：${formatCurrency(val)}`);
+        }
+
+        // 複製中文大寫功能
+        function copyChinese(formatType) {
+            if (formatType === 'continuous') {
+                const text = numberToContinuousChinese(state.total);
+                copyTextToClipboard(text, `已複製連續大寫：${text}`);
+            } else {
+                const padded = String(state.total).padStart(9, '0');
+                let parts = [];
+                for (let i = 0; i < 9; i++) {
+                    parts.push(`${DIGITS_CN[parseInt(padded[i], 10)]}${UNITS_9[i]}`);
+                }
+                const gridText = parts.join(' ') + ' 整';
+                copyTextToClipboard(gridText, `已複製逐格版：${gridText}`);
+            }
+        }
+
+        // 通用剪貼簿複製函式（使用 execCommand 確保無權限阻擋）
+        function copyTextToClipboard(text, successMsg) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg);
+            } catch (err) {
+                showToast('複製失敗，請手動選取文字複製');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // 顯示提示訊息
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMessage');
+            toastMsg.textContent = msg;
+
+            toast.classList.remove('hidden', 'toast-animate');
+            void toast.offsetWidth; // 觸發重繪
+            toast.classList.add('toast-animate');
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2400);
+        }
+
+        // 輸入事件監聽：自動格式化千分位並保持游標體驗
+        amountInput.addEventListener('input', function (e) {
+            const rawVal = parseRawNumber(e.target.value);
+            if (e.target.value.trim() === '') {
+                recalculate();
+                return;
+            }
+            e.target.value = formatCurrency(rawVal);
+            recalculate();
+        });
+
+        // 初始化執行
+        window.addEventListener('DOMContentLoaded', () => {
+            recalculate();
+        });
+    </script>
+</body>
+</html>
